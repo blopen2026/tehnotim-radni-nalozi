@@ -55,16 +55,18 @@ public static partial class TekstTiketa
     public static (string? Autor, string Opis) Redmine(string html)
     {
         var autor = AutorRegex().Match(html) is { Success: true } m ? Latinica(WebUtility.HtmlDecode(m.Groups[1].Value).Trim()) : null;
-        string? opis = null;
+        // Tekst zahtjeva = svi pasusi (<p>) mail-a osim podnožja („Овај маил је информативног карактера…”);
+        // ranije se uzimao samo prvi pasus, pa je kod mailova sa više pasusa ostajalo samo „Poštovani,”.
+        var pasusi = new List<string>();
         foreach (Match p in Regex.Matches(html, @"<p[^>]*>([\s\S]*?)</p>", RegexOptions.IgnoreCase))
         {
             var t = IzHtml(p.Groups[1].Value);
-            if (t == "" || t.Contains("информативног", StringComparison.OrdinalIgnoreCase) || t.Contains("informativnog", StringComparison.OrdinalIgnoreCase))
+            if (t == "" || t.Contains("информативног", StringComparison.OrdinalIgnoreCase) || t.Contains("informativnog", StringComparison.OrdinalIgnoreCase)
+                || t.Contains("РЕДМАЈН", StringComparison.OrdinalIgnoreCase))
                 continue;
-            opis = t;
-            break;
+            pasusi.Add(t);
         }
-        return (autor, Latinica(opis ?? IzHtml(html)));
+        return (autor, Latinica(pasusi.Count > 0 ? string.Join("\n", pasusi) : IzHtml(html)));
     }
 
     /// <summary>Eksterni broj iz naslova: broj iza # (npr. „[TEHNOTIM - Хардвер #39422] …”).</summary>
