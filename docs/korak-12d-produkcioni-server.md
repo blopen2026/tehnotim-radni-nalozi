@@ -4,8 +4,8 @@ Server: Windows Server 2022 Standard, **u domenu**, na njemu već radi **Service
 Zatečeno stanje (27.11.2026.): IIS instaliran (Default Web Site na portu 80, samo IIS početna stranica), ASP.NET Core **10.0.9**, nema SQL Servera, 8 GB RAM, jedan disk C (virtuelna mašina koja se redovno bekapuje – 04.12.2026.).
 
 **Odluke:**
-- Aplikacija radi kao poseban IIS sajt na **portu 8443 (HTTPS)** – port 443 ostaje SDP-u, SDP se ne dira.
-- Iznutra: `https://nalozi.tehnotim.ba:8443` (ime dogovoriti sa sektorom mreža).
+- Aplikacija radi kao poseban IIS sajt na **portu 9443 (HTTPS)** – port 443 drži SDP, a 8443 SDP-ov UEMS_CentralServer (Endpoint Central); SDP se ne dira.
+- Iznutra: `https://nalozi.tehnotim.ba:9443` (ime dogovoriti sa sektorom mreža).
 - Prema van se **ništa ne objavljuje** (sektor mreža nema WAF); nalozi se zatvaraju dugmetom u aplikaciji.
 - Prijava domenskim nalozima (`DOMENA\ime`).
 - Prvo **probni rad**: veza sa SDP-om prazna (da se ništa ne upisuje u prave tikete) dok se sve ne provjeri.
@@ -18,7 +18,7 @@ Zatečeno stanje (27.11.2026.): IIS instaliran (Default Web Site na portu 80, sa
 
 ```powershell
 Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n='Slobodno GB';e={[math]::Round($_.Free/1GB,1)}}
-Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue   # mora biti prazno (port slobodan)
+Get-NetTCPConnection -State Listen -LocalPort 9443 -ErrorAction SilentlyContinue   # mora biti prazno (port slobodan)
 ```
 
 Potrebno: oko 3 GB na C (SQL Express, .NET), baza na C (podrazumijevani folder SQL Servera), noćne kopije baze u `C:\RadniNalozi\Backup`.
@@ -59,7 +59,7 @@ Get-Service 'MSSQL$SQLEXPRESS'      # Running
 Na laptopu: `git pull` → `objavi.cmd` → `publish\RadniNalozi.zip`.
 Na server prebaciti preko udaljene radne površine (kopiraj/zalijepi) ili dijeljenog foldera u `C:\Instalacija\RadniNalozi.zip`.
 
-## 5. Sajt u IIS-u (port 8443)
+## 5. Sajt u IIS-u (port 9443)
 
 Certifikat za `nalozi.tehnotim.ba` daje sektor mreža (vidi spisak na kraju). Uvoz `.pfx` fajla:
 
@@ -79,16 +79,16 @@ Import-Module WebAdministration
 New-WebAppPool RadniNalozi
 Set-ItemProperty IIS:\AppPools\RadniNalozi -Name managedRuntimeVersion -Value ""
 
-# HTTPS na 8443; Default Web Site se ne dira
-New-Website -Name RadniNalozi -Port 8443 -Ssl -HostHeader "" -PhysicalPath C:\inetpub\RadniNalozi -ApplicationPool RadniNalozi
+# HTTPS na 9443; Default Web Site se ne dira
+New-Website -Name RadniNalozi -Port 9443 -Ssl -HostHeader "" -PhysicalPath C:\inetpub\RadniNalozi -ApplicationPool RadniNalozi
 (Get-WebBinding -Name RadniNalozi -Protocol https).AddSslCertificate($cert.Thumbprint, "My")
 
 # Windows prijava i anonimni pristup (prijavu traži aplikacija; bez prijave radi samo /potvrda/)
 Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location RadniNalozi -Filter system.webServer/security/authentication/windowsAuthentication -Name enabled -Value $true
 Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location RadniNalozi -Filter system.webServer/security/authentication/anonymousAuthentication -Name enabled -Value $true
 
-# Firewall: 8443 iz interne mreže
-New-NetFirewallRule -DisplayName "Radni nalozi HTTPS 8443" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow
+# Firewall: 9443 iz interne mreže
+New-NetFirewallRule -DisplayName "Radni nalozi HTTPS 9443" -Direction Inbound -Protocol TCP -LocalPort 9443 -Action Allow
 ```
 
 > Dok certifikat ne stigne, za probu se može napraviti privremeni (preglednik će upozoravati):
@@ -105,13 +105,13 @@ Aplikacija pri prvom pokretanju sama napravi bazu `RadniNalozi` i izvrši sve sk
 
 ## 7. Prva prijava
 
-1. Na svom računaru u Edge-u: `https://nalozi.tehnotim.ba:8443` (ili `https://IME-SERVERA:8443` dok DNS nije podešen).
+1. Na svom računaru u Edge-u: `https://nalozi.tehnotim.ba:9443` (ili `https://IME-SERVERA:9443` dok DNS nije podešen).
 2. **Prvi koji se prijavi postaje administrator** – prvo se prijavite svojim domenskim nalogom.
 3. **Korisnici** → dodati servisere i kancelariju (`DOMENA\ime`, uloga, sektori).
 4. Provjera bez prijave:
 ```powershell
-curl.exe -k -s -o NUL -w "%{http_code}`n" https://localhost:8443/potvrda/proba   # 200
-curl.exe -k -s -o NUL -w "%{http_code}`n" https://localhost:8443/                # 401
+curl.exe -k -s -o NUL -w "%{http_code}`n" https://localhost:9443/potvrda/proba   # 200
+curl.exe -k -s -o NUL -w "%{http_code}`n" https://localhost:9443/                # 401
 ```
 
 > Ako preglednik stalno traži korisničko ime i lozinku: adresa nije u zoni *Local intranet* (vidi spisak za sektor mreža, tačka 2).
@@ -171,8 +171,8 @@ Novu verziju prvo probati na testnom serveru.
 1. **DNS:** `nalozi.tehnotim.ba` → IP adresa servera (interno).
 2. **Prijava bez lozinke:** GPO – `https://nalozi.tehnotim.ba` u zonu *Local intranet* (Edge/Chrome tada šalju domensku prijavu automatski).
    Ako se koristi ime različito od imena servera, za Kerberos: `setspn -S HTTP/nalozi.tehnotim.ba IME-SERVERA` (bez toga radi NTLM).
-3. **Certifikat** za `nalozi.tehnotim.ba` (interni CA ili javni / wildcard `*.tehnotim.ba`), kao `.pfx` sa privatnim ključem – za IIS na portu 8443.
-4. **Firewall:** port **8443** prema serveru iz interne mreže.
+3. **Certifikat** za `nalozi.tehnotim.ba` (interni CA ili javni / wildcard `*.tehnotim.ba`), kao `.pfx` sa privatnim ključem – za IIS na portu 9443.
+4. **Firewall:** port **9443** prema serveru iz interne mreže.
 5. ~~Objava `/potvrda/` prema van~~ – otpada (nema WAF-a).
 6. **Slanje e-maila** (za sada nije potrebno – tek ako se uključi potvrda e-mailom): SMTP server, port (587 STARTTLS ili 465 SSL), nalog i lozinka za adresu npr. `nalozi@tehnotim.ba`
    (ili interni relay bez lozinke); izlaz sa servera na taj port dozvoljen.

@@ -17,7 +17,7 @@ Ovaj fajl se čita na početku svakog rada na projektu. Novi dogovori se dopisuj
 
 ## 2026-11-27 – Produkcioni server
 
-- Aplikacija ide na server gdje radi SDP (Windows Server 2022 Standard, u domenu). SDP drži port 443, pa aplikacija radi kao poseban IIS sajt na **8443 (HTTPS)**; SDP se ne dira.
+- Aplikacija ide na server gdje radi SDP (Windows Server 2022 Standard, u domenu). SDP drži port 443, pa aplikacija radi kao poseban IIS sajt na **9443 (HTTPS)**; SDP se ne dira.
 - Prema van se ništa ne objavljuje (nema WAF-a); baza SQL Server 2022 Express, podaci i backup na disku D.
 - Prvo probni rad bez veze sa SDP-om; podaci se ponovo uvoze iz Excela. Uputstvo: `docs/korak-12d-produkcioni-server.md`.
 
