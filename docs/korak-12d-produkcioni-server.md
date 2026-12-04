@@ -1,7 +1,7 @@
 # Korak 12d – Aplikacija na produkcionom serveru
 
 Server: Windows Server 2022 Standard, **u domenu**, na njemu već radi **ServiceDesk Plus** (port 443, java; PostgreSQL lokalno na 65432).
-Zatečeno stanje (27.11.2026.): IIS instaliran (Default Web Site na portu 80, samo IIS početna stranica), ASP.NET Core **10.0.9**, nema SQL Servera, 8 GB RAM, diskovi C i D.
+Zatečeno stanje (27.11.2026.): IIS instaliran (Default Web Site na portu 80, samo IIS početna stranica), ASP.NET Core **10.0.9**, nema SQL Servera, 8 GB RAM, jedan disk C (virtuelna mašina koja se redovno bekapuje – 04.12.2026.).
 
 **Odluke:**
 - Aplikacija radi kao poseban IIS sajt na **portu 8443 (HTTPS)** – port 443 ostaje SDP-u, SDP se ne dira.
@@ -21,7 +21,7 @@ Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n='Slobodno GB';e={[m
 Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue   # mora biti prazno (port slobodan)
 ```
 
-Potrebno: oko 3 GB na C (SQL Express, .NET), baza i rezervne kopije na **D** (`D:\RadniNalozi\Baza`, `D:\RadniNalozi\Backup`).
+Potrebno: oko 3 GB na C (SQL Express, .NET), baza na C (podrazumijevani folder SQL Servera), noćne kopije baze u `C:\RadniNalozi\Backup`.
 
 ## 1. ASP.NET Core 8 Hosting Bundle
 
@@ -44,9 +44,9 @@ Install-WindowsFeature Web-Server, Web-Windows-Auth, Web-Mgmt-Console -IncludeMa
 
 ## 3. SQL Server 2022 Express
 
-1. **SQL Server Downloads** → *Express* → instalacija → **Custom** (da se baza stavi na D).
+1. **SQL Server Downloads** → *Express* → instalacija (**Basic** je dovoljno).
 2. *New SQL Server stand-alone installation* → funkcija **Database Engine Services** → instanca `SQLEXPRESS` (podrazumijevano).
-3. Na kartici *Data Directories* → **Data root directory**: `D:\RadniNalozi\Baza`.
+3. *Data Directories* ostaviti kako jesu (baza na C).
 4. Autentifikacija: **Windows authentication mode**; kao administratora SQL-a dodati sebe (*Add Current User*).
 
 Provjera:
@@ -101,7 +101,7 @@ sqlcmd -S .\SQLEXPRESS -E -Q "CREATE LOGIN [IIS APPPOOL\RadniNalozi] FROM WINDOW
 Restart-WebAppPool RadniNalozi
 ```
 
-Aplikacija pri prvom pokretanju sama napravi bazu `RadniNalozi` (u `D:\RadniNalozi\Baza`) i izvrši sve skripte.
+Aplikacija pri prvom pokretanju sama napravi bazu `RadniNalozi` i izvrši sve skripte.
 
 ## 7. Prva prijava
 
@@ -129,24 +129,24 @@ Veza sa SDP-om (Šifarnici → Veza sa ServiceDesk Plus) se upisuje **tek kad pr
 SQL Express nema SQL Agent, pa backup radi Windows zakazani zadatak:
 
 ```powershell
-New-Item D:\RadniNalozi\Backup -ItemType Directory -Force | Out-Null
+New-Item C:\RadniNalozi\Backup -ItemType Directory -Force | Out-Null
 sqlcmd -S .\SQLEXPRESS -E -Q "CREATE LOGIN [NT AUTHORITY\SYSTEM] FROM WINDOWS" 2>$null
 sqlcmd -S .\SQLEXPRESS -E -Q "ALTER SERVER ROLE sysadmin ADD MEMBER [NT AUTHORITY\SYSTEM]"
 
 $skripta = @'
 $dan = Get-Date -Format yyyy-MM-dd
-sqlcmd -S .\SQLEXPRESS -E -b -Q "BACKUP DATABASE RadniNalozi TO DISK = N'D:\RadniNalozi\Backup\RadniNalozi_$dan.bak' WITH INIT, CHECKSUM"
-Get-ChildItem D:\RadniNalozi\Backup\*.bak | Where-Object LastWriteTime -lt (Get-Date).AddDays(-30) | Remove-Item
+sqlcmd -S .\SQLEXPRESS -E -b -Q "BACKUP DATABASE RadniNalozi TO DISK = N'C:\RadniNalozi\Backup\RadniNalozi_$dan.bak' WITH INIT, CHECKSUM"
+Get-ChildItem C:\RadniNalozi\Backup\*.bak | Where-Object LastWriteTime -lt (Get-Date).AddDays(-30) | Remove-Item
 '@
-Set-Content D:\RadniNalozi\backup.ps1 $skripta
+Set-Content C:\RadniNalozi\backup.ps1 $skripta
 
-$akcija = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -File D:\RadniNalozi\backup.ps1"
+$akcija = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -File C:\RadniNalozi\backup.ps1"
 $okidac = New-ScheduledTaskTrigger -Daily -At 23:30
 Register-ScheduledTask -TaskName "RadniNalozi backup" -Action $akcija -Trigger $okidac -User SYSTEM -RunLevel Highest
-Start-ScheduledTask "RadniNalozi backup"     # proba – u D:\RadniNalozi\Backup se pojavi .bak
+Start-ScheduledTask "RadniNalozi backup"     # proba – u C:\RadniNalozi\Backup se pojavi .bak
 ```
 
-> Folder `D:\RadniNalozi\Backup` treba da ulazi u redovni backup servera (sektor mreža).
+> Server je virtuelna mašina koja se redovno bekapuje; noćni `.bak` je dodatna, sigurna kopija baze (i za vraćanje jedne baze bez vraćanja cijelog servera).
 
 ## 10. Probni rad → pravi rad
 
@@ -176,4 +176,4 @@ Novu verziju prvo probati na testnom serveru.
 5. ~~Objava `/potvrda/` prema van~~ – otpada (nema WAF-a).
 6. **Slanje e-maila** (za sada nije potrebno – tek ako se uključi potvrda e-mailom): SMTP server, port (587 STARTTLS ili 465 SSL), nalog i lozinka za adresu npr. `nalozi@tehnotim.ba`
    (ili interni relay bez lozinke); izlaz sa servera na taj port dozvoljen.
-7. **Rezervne kopije:** `D:\RadniNalozi\Backup` (noćni `.bak` baze) uključiti u backup servera.
+7. **Rezervne kopije:** `C:\RadniNalozi\Backup` (noćni `.bak` baze) uključiti u backup servera.
