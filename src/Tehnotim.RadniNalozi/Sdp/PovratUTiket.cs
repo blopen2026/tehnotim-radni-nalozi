@@ -161,6 +161,20 @@ public static class PovratUTiket
             udf["udf_long_303"] = brojac.ToString();
         }
 
+        // SDP ne zatvara tiket bez worklog-a: svaki nalog tiketa upiše svoj (vrijeme početka i završetka rada sa naloga), jednom
+        var bezVremena = svi.Where(d => d.PocetakRada is null || d.ZavrsetakRada is null || d.ZavrsetakRada <= d.PocetakRada).Select(d => d.Broj).ToList();
+        if (bezVremena.Count > 0)
+        {
+            var poruka = $"Tiket {tiket} nije zatvoren: SDP traži upisano vrijeme rada (worklog) – na nalogu {string.Join(", ", bezVremena)} " +
+                         "upišite datum i vrijeme početka i završetka rada (kancelarija), pa kliknite „Ponovo zatvori tiket”.";
+            await Istorija(poruka);
+            poruke.Add(new(false, poruka));
+            return poruke;
+        }
+        static long Ms(DateTime d) => new DateTimeOffset(d, TimeZoneInfo.Local.GetUtcOffset(d)).ToUnixTimeMilliseconds();
+        var worklogovi = (await c.QueryAsync<(int Id, string? WorklogId)>(
+            "SELECT Id, SdpWorklogId FROM dbo.Nalog WHERE SdpZahtjevId = @tiket", new { tiket })).ToDictionary(x => x.Id, x => x.WorklogId);
+
         var rjesenje = string.Join("<br><br>", svi.Select(d =>
                            $"<b>Radni nalog {H(d.Broj)}</b> ({H(d.NosilacIme)}): {H(d.OpisIntervencije)}"
                            + string.Concat(d.Uredjaji.Where(u => u.Kolor is not null || u.CB is not null)
@@ -168,6 +182,25 @@ public static class PovratUTiket
                      + "<br><i>Upisala aplikacija Radni nalozi.</i>";
         try
         {
+            foreach (var d in svi.Where(y => string.IsNullOrEmpty(worklogovi.GetValueOrDefault(y.Id))))
+            {
+                var opis = $"Radni nalog {d.Broj} – {d.NosilacIme}: {d.OpisIntervencije}";
+                var odg = await SdpVeza.PostAsync(cs, $"/api/v3/requests/{tiket}/worklogs", new
+                {
+                    worklog = new
+                    {
+                        description = opis.Length > 2000 ? opis[..2000] : opis,
+                        start_time = new { value = Ms(d.PocetakRada!.Value).ToString() },
+                        end_time = new { value = Ms(d.ZavrsetakRada!.Value).ToString() },
+                        include_nonoperational_hours = true
+                    }
+                });
+                string? wid = null;
+                try { wid = SdpVeza.Tekst(odg.GetProperty("worklog"), "id"); } catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException) { }
+                await c.ExecuteAsync("UPDATE dbo.Nalog SET SdpWorklogId = @wid WHERE Id = @id", new { wid = wid ?? "upisan", id = d.Id });
+                await Istorija($"Worklog upisan u tiket {tiket} (nalog {d.Broj}, {d.PocetakRada:dd.MM.yyyy. HH:mm} – {d.ZavrsetakRada:HH:mm})");
+            }
+
             await SdpVeza.PutAsync(cs, $"/api/v3/requests/{tiket}", new { request = new { udf_fields = udf, resolution = new { content = rjesenje } } });
             var komentar = $"Zatvoreno iz aplikacije Radni nalozi – {string.Join(", ", nalozi.Select(x => x.Broj))} ({korisnik}).";
             if (resolved)

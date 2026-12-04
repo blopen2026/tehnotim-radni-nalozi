@@ -497,6 +497,9 @@ async function zatvori(b) {
     if (!getR('status') || !$('#f-opisi').value.trim()) {
       $('#save-state').innerHTML = '<span class="greska">Prije zatvaranja izaberite status i upišite opis izvršene intervencije.</span>'; return;
     }
+    if (cur.sdpZahtjevId && (!$('#f-pocetak').value || !$('#f-kraj').value || $('#f-kraj').value <= $('#f-pocetak').value)) {
+      $('#save-state').innerHTML = '<span class="greska">Nalog je iz tiketa: upišite datum i vrijeme početka i završetka rada (SDP ih traži za worklog).</span>'; return;
+    }
     if (!b.dataset.potvrda) { b.dataset.potvrda = 1; b.textContent = 'Sigurno zatvoriti?'; return; }
     if (!nalogId || izmjene) { if (!(await save())) return; }
   }

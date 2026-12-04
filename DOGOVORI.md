@@ -11,6 +11,8 @@ Ovaj fajl se čita na početku svakog rada na projektu. Novi dogovori se dopisuj
   (ili „Ime u SDP-u” kod korisnika, ako se razlikuje); za **Printing template** i **Serijski broj** (`udf_sline_301`, svi SN sa naloga tiketa, odvojeni zarezom; bez uređaja „0”)
   i **Counter** (`udf_long_303`, brojač prvog uređaja; bez brojača „0”); upiše rješenje (opisi intervencija i brojači) i prebaci tiket u **Closed** (podrazumijevano) ili **Resolved** – bira se pri zatvaranju.
 - Više naloga za isti tiket: tiket se zatvara tek kad se zatvori **posljednji** nalog; u rješenje idu svi nalozi.
+- (04.12.2026.) SDP ne zatvara tiket bez **worklog-a** („No works log found”): pri zatvaranju tiketa svaki nalog tog tiketa upiše svoj worklog
+  (vrijeme početka i završetka rada sa naloga, opis intervencije). Zato nalog iz tiketa mora imati upisano vrijeme početka i završetka rada prije zatvaranja.
 - Zatvoren nalog mijenja samo kancelarija; kancelarija ga može **vratiti u rad** (tiket u SDP-u se tada ne dira).
 - Kod potvrde e-mailom (ovlaštena lica, SMTP, stranica `/potvrda/`) ostaje u aplikaciji, ali je sakriven; uključuje se kad bude pristupa izvana. Na PDF-u se red „Elektronska potvrda korisnika” prikazuje samo ako je nalog slan na potvrdu.
 - Polje „Ovjera korisnika usluge (potpis korisnika)” na PDF-u ostaje za ručni potpis za službu finansija.

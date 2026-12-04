@@ -132,6 +132,8 @@ public static class NaloziApi
             {
                 if (string.IsNullOrWhiteSpace(n.Status)) return Results.BadRequest(new { greska = "Prije zatvaranja izaberite status naloga i sačuvajte nalog." });
                 if (string.IsNullOrWhiteSpace(n.OpisIntervencije)) return Results.BadRequest(new { greska = "Prije zatvaranja upišite opis izvršene intervencije i sačuvajte nalog." });
+                if (n.SdpZahtjevId is not null && (n.PocetakRada is null || n.ZavrsetakRada is null || n.ZavrsetakRada <= n.PocetakRada))
+                    return Results.BadRequest(new { greska = "Nalog je iz tiketa: upišite datum i vrijeme početka i završetka rada (SDP ih traži za worklog) i sačuvajte nalog." });
                 await using var c = new SqlConnection(connectionString);
                 var red = await c.ExecuteAsync(@"
                     UPDATE dbo.Nalog SET Zatvoreno = SYSDATETIME(), Zatvorio = @korisnik, Faza = 'zavrsen', Izmijenjeno = SYSUTCDATETIME(), Izmijenio = @korisnik
