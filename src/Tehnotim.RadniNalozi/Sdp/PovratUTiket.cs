@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Tehnotim.RadniNalozi.Nalozi;
@@ -148,8 +149,13 @@ public static class PovratUTiket
         var brojac = uredjaji.Select(u => (u.Kolor ?? 0) + (u.CB ?? 0)).FirstOrDefault(b => b > 0);
 
         // Šablon tiketa: Printing traži i serijski broj i brojač
-        string? sablon = null;
-        try { sablon = SdpVeza.Tekst((await SdpVeza.GetAsync(cs, $"/api/v3/requests/{tiket}")).GetProperty("request").GetProperty("template"), "name"); }
+        string? sablon = null, tehnicarTiketaId = null;
+        try
+        {
+            var zahtjev = (await SdpVeza.GetAsync(cs, $"/api/v3/requests/{tiket}")).GetProperty("request");
+            sablon = SdpVeza.Tekst(zahtjev.GetProperty("template"), "name");
+            if (zahtjev.TryGetProperty("technician", out var teh)) tehnicarTiketaId = SdpVeza.Tekst(teh, "id");
+        }
         catch (Exception ex) when (ex is SdpGreska or KeyNotFoundException or InvalidOperationException) { }
         var printing = sablon?.Contains("Printing", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -185,29 +191,38 @@ public static class PovratUTiket
             foreach (var d in svi.Where(y => string.IsNullOrEmpty(worklogovi.GetValueOrDefault(y.Id))))
             {
                 var opis = $"Radni nalog {d.Broj} – {d.NosilacIme}: {d.OpisIntervencije}";
-                var odg = await SdpVeza.PostAsync(cs, $"/api/v3/requests/{tiket}/worklogs", new
+                // Vlasnik worklog-a: tehničar dodijeljen tiketu (SDP ga traži); trajanje i kao sati/minute
+                var trajanje = d.ZavrsetakRada!.Value - d.PocetakRada!.Value;
+                var wl = new Dictionary<string, object>
                 {
-                    worklog = new
-                    {
-                        description = opis.Length > 2000 ? opis[..2000] : opis,
-                        start_time = new { value = Ms(d.PocetakRada!.Value).ToString() },
-                        end_time = new { value = Ms(d.ZavrsetakRada!.Value).ToString() },
-                        include_nonoperational_hours = true
-                    }
-                });
+                    ["description"] = opis.Length > 2000 ? opis[..2000] : opis,
+                    ["start_time"] = new { value = Ms(d.PocetakRada!.Value).ToString() },
+                    ["end_time"] = new { value = Ms(d.ZavrsetakRada!.Value).ToString() },
+                    ["time_spent"] = new { hours = ((int)trajanje.TotalHours).ToString(), minutes = trajanje.Minutes.ToString() },
+                    ["include_nonoperational_hours"] = true
+                };
+                if (tehnicarTiketaId is not null) wl["owner"] = new { id = tehnicarTiketaId };
+                JsonElement odg;
+                try { odg = await SdpVeza.PostAsync(cs, $"/api/v3/requests/{tiket}/worklogs", new { worklog = wl }); }
+                catch (SdpGreska ex) { throw new SdpGreska("Worklog: " + ex.Message); }
                 string? wid = null;
                 try { wid = SdpVeza.Tekst(odg.GetProperty("worklog"), "id"); } catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException) { }
                 await c.ExecuteAsync("UPDATE dbo.Nalog SET SdpWorklogId = @wid WHERE Id = @id", new { wid = wid ?? "upisan", id = d.Id });
                 await Istorija($"Worklog upisan u tiket {tiket} (nalog {d.Broj}, {d.PocetakRada:dd.MM.yyyy. HH:mm} – {d.ZavrsetakRada:HH:mm})");
             }
 
-            await SdpVeza.PutAsync(cs, $"/api/v3/requests/{tiket}", new { request = new { udf_fields = udf, resolution = new { content = rjesenje } } });
+            try { await SdpVeza.PutAsync(cs, $"/api/v3/requests/{tiket}", new { request = new { udf_fields = udf, resolution = new { content = rjesenje } } }); }
+            catch (SdpGreska ex) { throw new SdpGreska("Polja i rješenje: " + ex.Message); }
             var komentar = $"Zatvoreno iz aplikacije Radni nalozi – {string.Join(", ", nalozi.Select(x => x.Broj))} ({korisnik}).";
-            if (resolved)
-                await SdpVeza.PutAsync(cs, $"/api/v3/requests/{tiket}", new { request = new { status = new { name = "Resolved" } } });
-            else
-                await SdpVeza.PutAsync(cs, $"/api/v3/requests/{tiket}/close",
-                    new { request = new { closure_info = new { requester_ack_resolution = false, closure_comments = komentar } } });
+            try
+            {
+                if (resolved)
+                    await SdpVeza.PutAsync(cs, $"/api/v3/requests/{tiket}", new { request = new { status = new { name = "Resolved" } } });
+                else
+                    await SdpVeza.PutAsync(cs, $"/api/v3/requests/{tiket}/close",
+                        new { request = new { closure_info = new { requester_ack_resolution = false, closure_comments = komentar } } });
+            }
+            catch (SdpGreska ex) { throw new SdpGreska("Zatvaranje: " + ex.Message); }
 
             await c.ExecuteAsync("UPDATE dbo.Nalog SET SdpTiketZatvoren = SYSDATETIME() WHERE SdpZahtjevId = @tiket", new { tiket });
             var stanje = resolved ? "riješen (Resolved)" : "zatvoren (Closed)";

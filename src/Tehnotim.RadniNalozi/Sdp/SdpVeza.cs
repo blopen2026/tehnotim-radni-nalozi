@@ -136,7 +136,10 @@ public static class SdpVeza
     {
         if (StatusObjekat(k) is not { } rs) return "bez opisa";
         if (rs.TryGetProperty("messages", out var m) && m.ValueKind == JsonValueKind.Array)
-            return string.Join("; ", m.EnumerateArray().Select(x => x.TryGetProperty("message", out var t) ? t.GetString() : x.ToString()));
+            return string.Join("; ", m.EnumerateArray().Select(x =>
+                (x.TryGetProperty("message", out var t) ? t.GetString() : x.ToString())
+                + (x.TryGetProperty("field", out var f) && f.ValueKind == JsonValueKind.String ? $" (polje: {f.GetString()})" : "")
+                + (x.TryGetProperty("fields", out var fs) && fs.ValueKind == JsonValueKind.Array ? $" (polja: {string.Join(", ", fs.EnumerateArray().Select(z => z.ToString()))})" : "")));
         return rs.ToString();
     }
 
