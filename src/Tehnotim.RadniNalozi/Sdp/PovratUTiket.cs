@@ -52,7 +52,7 @@ public static class PovratUTiket
             {
                 var html = $"<b>Otvoren radni nalog {H(n.Broj)}</b><br>Nosilac: {H(n.NosilacIme ?? "nije određen")}<br>"
                          + $"Klijent: {H(n.KlijentNaziv)}{(string.IsNullOrWhiteSpace(n.Lokacija) ? "" : " – " + H(n.Lokacija))}<br>"
-                         + $"Napravio: {H(n.Kreirao ?? korisnik)}<br><i>Upisala aplikacija Radni nalozi.</i>";
+                         + $"Napravio: {H(n.Kreirao ?? korisnik)}";
                 await SdpVeza.PostAsync(cs, $"/api/v3/requests/{tiket}/notes", Napomena(html));
                 await c.ExecuteAsync("UPDATE dbo.Nalog SET SdpNapomenaOtvoren = SYSUTCDATETIME() WHERE Id = @nalogId", new { nalogId });
                 await Istorija($"Napomena o otvaranju upisana u tiket {tiket}");
@@ -87,8 +87,7 @@ public static class PovratUTiket
                          + (string.IsNullOrWhiteSpace(n.Intervencija) ? "" : $"Intervencija: {H(n.Intervencija)}<br>")
                          + (string.IsNullOrWhiteSpace(n.UtrosenoVrijeme) ? "" : $"Utrošeno vrijeme: {H(n.UtrosenoVrijeme)}<br>")
                          + (string.IsNullOrWhiteSpace(n.OpisIntervencije) ? "" : $"<br><b>Opis izvršene intervencije:</b><br>{H(n.OpisIntervencije)}<br>")
-                         + (prilozen ? $"<br>PDF naloga je u prilogu tiketa ({H(ime)})." : "<br>PDF naloga nije priložen (greška pri slanju) – preuzmite ga iz aplikacije.")
-                         + "<br><i>Upisala aplikacija Radni nalozi.</i>";
+                         + (prilozen ? $"<br>PDF naloga je u prilogu tiketa ({H(ime)})." : "<br>PDF naloga nije priložen (greška pri slanju) – preuzmite ga iz aplikacije.");
                 await SdpVeza.PostAsync(cs, $"/api/v3/requests/{tiket}/notes", Napomena(html));
                 await c.ExecuteAsync("UPDATE dbo.Nalog SET SdpNapomenaZavrsen = SYSUTCDATETIME() WHERE Id = @nalogId", new { nalogId });
                 await Istorija(prilozen ? $"Napomena o završetku i PDF upisani u tiket {tiket}" : $"Napomena o završetku upisana u tiket {tiket}, PDF nije priložen: {greskaPdf}");
@@ -184,8 +183,7 @@ public static class PovratUTiket
         var rjesenje = string.Join("<br><br>", svi.Select(d =>
                            $"<b>Radni nalog {H(d.Broj)}</b> ({H(d.NosilacIme)}): {H(d.OpisIntervencije)}"
                            + string.Concat(d.Uredjaji.Where(u => u.Kolor is not null || u.CB is not null)
-                               .Select(u => $"<br>Brojač {H(u.SerijskiBroj ?? u.Model)}: {(u.Kolor ?? 0) + (u.CB ?? 0)}"))))
-                     + "<br><i>Upisala aplikacija Radni nalozi.</i>";
+                               .Select(u => $"<br>Brojač {H(u.SerijskiBroj ?? u.Model)}: {(u.Kolor ?? 0) + (u.CB ?? 0)}"))));
         try
         {
             foreach (var d in svi.Where(y => string.IsNullOrEmpty(worklogovi.GetValueOrDefault(y.Id))))
