@@ -210,6 +210,7 @@ function buildForm() {
   $('#f-klijent').addEventListener('input', klijentHint);
   $('#f-lokacija').addEventListener('change', () => { onLok(); popuniLica(); popuniKontakte(); });
   $('#f-predao').addEventListener('change', onPredao);
+  $('#f-kontakt').addEventListener('change', () => { if (!$('#f-kontakt').value.trim()) onPredao(null, false); });
   $('#f-lokacija').addEventListener('input', lokHint);
   $('#f-vrijeme').addEventListener('change', () => { vrijemeRucno = !!$('#f-vrijeme').value.trim(); calcTime(); });
   ['#f-pocetak', '#f-kraj'].forEach(s => $(s).addEventListener('input', calcTime));
@@ -306,6 +307,7 @@ function onLok() {
   if (!j) return;
   $('#f-adresa').value = [j.adresa, [j.postanskiBroj, j.mjesto].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   $('#f-kontakt').value = [j.kontaktOsoba, j.telefon, j.email].filter(Boolean).join(', ');
+  onPredao(null, true);   // osoba iz „Uređaj predao” ima prednost nad kontaktom jedinice
   $('#f-dest').value = j.mjesto || j.naziv || '';
   $('#f-km1').value = j.kmOdBL || ''; $('#f-km2').value = j.kmOdBL || '';
   calcTravel();
@@ -497,6 +499,7 @@ function popuniKontakte() {
   $('#dl-kontakti').innerHTML = [...lista.map(l => `<option value="${esc(kontaktTekst(l))}">${esc(l.funkcija || '')}</option>`),
                                  ...izJedinice.map(t => `<option value="${esc(t)}">iz podataka jedinice</option>`)].join('');
   $('#dl-predao').innerHTML = lista.map(l => `<option value="${esc(l.imePrezime)}">${esc(l.funkcija || '')}</option>`).join('');
+  onPredao(null, false);
 }
 function nadjiKontakt(tekst) {
   const t = bezKvacica(imeBezDatuma(tekst)); if (t.length < 3) return null;
@@ -504,7 +507,9 @@ function nadjiKontakt(tekst) {
   return lista.find(l => ime(l) === t) || lista.find(l => t.includes(ime(l))) || lista.find(l => ime(l).includes(t)) || null;
 }
 let zadnjiPredao = null;
-function onPredao(e) {
+// prepisi = true: kontakt iz „Uređaj predao” ima prednost (korisnik upisao ime, izabrana jedinica, nalog iz tiketa);
+// false: popuni samo ako su „Kontakt podaci” prazni (učitan postojeći nalog, obrisan kontakt)
+function onPredao(e, prepisi = true) {
   const h = $('#h-predao'), v = $('#f-predao').value, k = kByName($('#f-klijent').value);
   if (e && v === zadnjiPredao) return;   // isti tekst – ne crtaj ponovo (inače klik na „Dodaj” ne prođe)
   zadnjiPredao = v;
@@ -512,8 +517,10 @@ function onPredao(e) {
   if (!v.trim() || !k) return;
   const l = nadjiKontakt(v);
   if (l) {
-    $('#f-kontakt').value = kontaktTekst(l);
-    h.textContent = `✓ Kontakt podaci popunjeni: ${kontaktTekst(l)}`; h.className = 'hint ok';
+    if (prepisi || !$('#f-kontakt').value.trim()) {
+      $('#f-kontakt').value = kontaktTekst(l);
+      h.textContent = `✓ Kontakt podaci popunjeni: ${kontaktTekst(l)}`; h.className = 'hint ok';
+    }
     return;
   }
   const ime = imeBezDatuma(v);
