@@ -32,19 +32,20 @@
     <p class="muted"><span id="k-stat"></span> · <a id="uredjaji-link" href="uredjaji.html">Uređaji ovog klijenta →</a></p>
   </div>
 
-  <!-- Ovlaštena lica (potvrda naloga e-mailom) – za sada isključeno: nema pristupa izvana; ukloniti "hidden" kad se uključi -->
-  <div class="card" id="ovlastena-lica" hidden>
+  <!-- Kontakt osobe (u kodu „ovlaštena lica”; iste osobe služe i za potvrdu naloga e-mailom kad se ona uključi) -->
+  <div class="card" id="ovlastena-lica">
     <div class="akcije" style="margin-top:0">
-      <h2 style="flex:1;margin:0">Ovlaštena lica</h2>
-      <button id="l-novo">+ Novo ovlašteno lice</button>
+      <h2 style="flex:1;margin:0">Kontakt osobe</h2>
+      <button id="l-novo">+ Nova kontakt osoba</button>
     </div>
-    <p class="muted" style="margin:6px 0 0">Osobe klijenta kojima se završen nalog šalje e-mailom na potvrdu. Lice može važiti za sve poslovne jedinice ili samo za izabrane.</p>
+    <p class="muted" style="margin:6px 0 0">Osobe klijenta koje se biraju na nalogu u „Kontakt podaci” i „Uređaj predao”. Osoba može važiti za sve poslovne jedinice ili samo za izabrane.</p>
 
     <div class="jed-forma" id="l-forma" hidden>
-      <h2 id="l-naslov">Novo ovlašteno lice</h2>
+      <h2 id="l-naslov">Nova kontakt osoba</h2>
       <div class="grid">
         <label class="f"><span>Ime i prezime</span><input id="l-ime"></label>
-        <label class="f"><span>E-mail</span><input id="l-email" type="email" placeholder="ime@institucija.ba"></label>
+        <label class="f"><span>Telefon</span><input id="l-telefon" placeholder="npr. 051/247-837"></label>
+        <label class="f"><span>E-mail (nije obavezno)</span><input id="l-email" type="email" placeholder="ime@institucija.ba"></label>
         <label class="f"><span>Funkcija (nije obavezno)</span><input id="l-funkcija" placeholder="npr. šef PJ Prijedor"></label>
       </div>
       <label class="chk"><input type="checkbox" id="l-sve" checked> Važi za sve poslovne jedinice klijenta</label>
@@ -62,7 +63,7 @@
     </div>
 
     <div class="tablebox" style="margin-top:12px"><table>
-      <thead><tr><th>Ime i prezime</th><th>E-mail</th><th>Funkcija</th><th>Važi za</th></tr></thead>
+      <thead><tr><th>Ime i prezime</th><th>Telefon</th><th>E-mail</th><th>Funkcija</th><th>Važi za</th></tr></thead>
       <tbody id="l-lista"></tbody>
     </table></div>
   </div>
@@ -140,10 +141,11 @@ async function ucitaj() {
 const imeJedinice = jid => jedinice.find(j => j.id === jid)?.naziv || '?';
 function prikaziLica() {
   $('#l-lista').innerHTML = !lica.length
-    ? '<tr><td colspan="4" class="muted">Nema ovlaštenih lica. Dodajte osobe kojima se nalozi šalju na potvrdu.</td></tr>'
+    ? '<tr><td colspan="5" class="muted">Nema kontakt osoba. Dodajte osobe s kojima se dogovarate kod ovog klijenta.</td></tr>'
     : lica.map(l => `<tr class="klik ${l.aktivan ? '' : 'iskljuceno'}" data-id="${l.id}">
         <td><b>${esc(l.imePrezime)}</b>${l.aktivan ? '' : ' <span class="muted">(isključeno)</span>'}</td>
-        <td class="sitno">${esc(l.email)}</td>
+        <td class="sitno">${esc(l.telefon || '')}</td>
+        <td class="sitno">${esc(l.email || '')}</td>
         <td class="sitno">${esc(l.funkcija || '')}</td>
         <td class="sitno">${l.sveJedinice ? 'sve jedinice' : esc(l.jedinice.map(imeJedinice).join(', '))}</td></tr>`).join('');
   document.querySelectorAll('#l-lista tr[data-id]').forEach(tr => tr.onclick = () => urediLice(lica.find(l => l.id == tr.dataset.id)));
@@ -157,8 +159,8 @@ function prikaziIzborJedinica(izabrane) {
 const izabraneJedinice = () => [...document.querySelectorAll('#l-jedinice input:checked')].map(i => +i.value);
 function urediLice(l) {
   liceId = l ? l.id : null;
-  $('#l-naslov').textContent = l ? `Izmjena: ${l.imePrezime}` : 'Novo ovlašteno lice';
-  $('#l-ime').value = l?.imePrezime || ''; $('#l-email').value = l?.email || ''; $('#l-funkcija').value = l?.funkcija || '';
+  $('#l-naslov').textContent = l ? `Izmjena: ${l.imePrezime}` : 'Nova kontakt osoba';
+  $('#l-ime').value = l?.imePrezime || ''; $('#l-email').value = l?.email || ''; $('#l-telefon').value = l?.telefon || ''; $('#l-funkcija').value = l?.funkcija || '';
   $('#l-sve').checked = l ? l.sveJedinice : true; $('#l-aktivan').checked = l ? l.aktivan : true;
   $('#l-jed-trazi').value = '';
   prikaziIzborJedinica(l ? l.jedinice : []);
@@ -174,7 +176,7 @@ $('#l-odustani').onclick = () => { $('#l-forma').hidden = true; };
 $('#l-sve').onchange = () => { $('#l-jed-box').hidden = $('#l-sve').checked; };
 $('#l-jed-trazi').oninput = () => prikaziIzborJedinica(izabraneJedinice());
 $('#l-sac').onclick = async () => {
-  const tijelo = { imePrezime: $('#l-ime').value, email: $('#l-email').value, funkcija: $('#l-funkcija').value,
+  const tijelo = { imePrezime: $('#l-ime').value, email: $('#l-email').value, telefon: $('#l-telefon').value, funkcija: $('#l-funkcija').value,
                    sveJedinice: $('#l-sve').checked, aktivan: $('#l-aktivan').checked, jedinice: izabraneJedinice() };
   const r = await fetch(liceId ? `/api/ovlastena-lica/${liceId}` : `/api/klijenti/${id}/ovlastena-lica`, {
     method: liceId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tijelo)

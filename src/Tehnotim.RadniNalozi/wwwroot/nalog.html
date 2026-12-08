@@ -56,6 +56,7 @@
   .signame{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:600}
   .signame .muted{font-weight:400;font-size:13px}
   .potvrda-red{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .novi-kontakt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px} .novi-kontakt input{flex:1 1 140px;min-width:120px}
   .potvrda-red .f{flex:1;min-width:240px} .potvrda-red[hidden]{display:none}
   .pstanje{padding:10px 12px;border-radius:8px;background:var(--sunk);font-size:14px}
   .pstanje.ok{background:var(--ok-bg);color:var(--ok)} .pstanje.warn{background:var(--warn-bg);color:var(--warn)}
@@ -67,12 +68,18 @@
 <main id="main"><div class="card">Učitavam…</div></main>
 <datalist id="dl-klijenti"></datalist>
 <datalist id="dl-jedinice"></datalist>
+<datalist id="dl-kontakti"></datalist>
+<datalist id="dl-predao"></datalist>
 <datalist id="dl-modeli"></datalist>
 <datalist id="dl-materijal"></datalist>
 <script src="zaglavlje.js"></script>
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const norm = s => String(s ?? '').trim().toLowerCase();
+const CYR = {'А':'A','Б':'B','В':'V','Г':'G','Д':'D','Ђ':'Đ','Е':'E','Ж':'Ž','З':'Z','И':'I','Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M','Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R','С':'S','Т':'T','Ћ':'Ć','У':'U','Ф':'F','Х':'H','Ц':'C','Ч':'Č','Џ':'Dž','Ш':'Š'};
+Object.keys(CYR).forEach(c => CYR[c.toLowerCase()] = CYR[c].toLowerCase());
+const lat = s => String(s ?? '').replace(/[Ѐ-ӿ]/g, c => CYR[c] ?? c);
+
 const p2 = n => String(n).padStart(2, '0');
 const danas = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 const sada = () => { const d = new Date(); return `${danas()}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
@@ -128,9 +135,9 @@ function buildForm() {
     </div>
     <div class="g2">
       <label class="f"><span>Adresa</span><input id="f-adresa"></label>
-      <label class="f"><span>Kontakt podaci</span><input id="f-kontakt"></label>
+      <label class="f"><span>Kontakt podaci</span><input id="f-kontakt" list="dl-kontakti" autocomplete="off" placeholder="Izaberi kontakt osobu ili upiši"></label>
     </div>
-    <div class="g2"><label class="f"><span>Uređaj predao (datum i ime)</span><input id="f-predao"></label></div>
+    <div class="g2"><div><label class="f"><span>Uređaj predao (datum i ime)</span><input id="f-predao" list="dl-predao" autocomplete="off"></label><div class="hint" id="h-predao"></div></div></div>
     <div class="g">
       <div class="yn"><h2>Naplata</h2>${seg('naplata', ['DA', 'NE'])}</div>
       <div class="yn"><h2>Status ugovora</h2>${seg('ugovor', ['DA', 'NE'])}</div>
@@ -201,7 +208,8 @@ function buildForm() {
 
   $('#f-klijent').addEventListener('change', () => onKlijent(true));
   $('#f-klijent').addEventListener('input', klijentHint);
-  $('#f-lokacija').addEventListener('change', () => { onLok(); popuniLica(); });
+  $('#f-lokacija').addEventListener('change', () => { onLok(); popuniLica(); popuniKontakte(); });
+  $('#f-predao').addEventListener('change', onPredao);
   $('#f-lokacija').addEventListener('input', lokHint);
   $('#f-vrijeme').addEventListener('change', () => { vrijemeRucno = !!$('#f-vrijeme').value.trim(); calcTime(); });
   ['#f-pocetak', '#f-kraj'].forEach(s => $(s).addEventListener('input', calcTime));
@@ -284,6 +292,7 @@ async function onKlijent(korisnikMijenja) {
   }
   lokHint();
   popuniLica();
+  popuniKontakte();
 }
 function lokHint() {
   const h = $('#h-lok'), k = kByName($('#f-klijent').value), v = $('#f-lokacija').value.trim();
@@ -466,6 +475,80 @@ function calcTravel() {
   const km = num($('#f-km1').value) + num($('#f-km2').value), t = num($('#f-tarifa').value);
   $('#f-kmuk').textContent = String(Math.round(km * 10) / 10).replace('.', ',');
   $('#f-putni').textContent = (km * t).toFixed(2).replace('.', ',');
+}
+
+// ---------- Kontakt osobe (Klijenti → Kontakt osobe) ----------
+// „Kontakt podaci” i „Uređaj predao” nude osobe izabrane jedinice; ime upisano u „Uređaj predao” popuni kontakt podatke.
+const kontaktTekst = l => [l.imePrezime, l.telefon, l.email].filter(Boolean).join(', ');
+// poređenje imena bez obzira na kvačice i velika slova (Petrovic = Petrović)
+const bezKvacica = s => norm(lat(s)).replace(/đ/g, 'dj').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const imeBezDatuma = s => lat(String(s || '')).replace(/\d{1,2}\s*[.\/-]\s*\d{1,2}\s*[.\/-]?\s*(\d{2,4})?\.?/g, ' ')
+  .replace(/\b\d{1,2}:\d{2}\b/g, ' ').replace(/[(),;]+/g, ' ').replace(/\s+/g, ' ').trim();
+function kontaktiJedinice() {
+  const j = jByName($('#f-lokacija').value);
+  const aktivna = S.lica.filter(l => l.aktivan);
+  const zaJed = aktivna.filter(l => !l.sveJedinice && j && l.jedinice.includes(j.id));
+  const sve = aktivna.filter(l => l.sveJedinice);
+  return [...zaJed, ...sve];
+}
+function popuniKontakte() {
+  const j = jByName($('#f-lokacija').value), lista = kontaktiJedinice();
+  const izJedinice = j && j.kontaktOsoba ? [[j.kontaktOsoba, j.telefon, j.email].filter(Boolean).join(', ')] : [];
+  $('#dl-kontakti').innerHTML = [...lista.map(l => `<option value="${esc(kontaktTekst(l))}">${esc(l.funkcija || '')}</option>`),
+                                 ...izJedinice.map(t => `<option value="${esc(t)}">iz podataka jedinice</option>`)].join('');
+  $('#dl-predao').innerHTML = lista.map(l => `<option value="${esc(l.imePrezime)}">${esc(l.funkcija || '')}</option>`).join('');
+}
+function nadjiKontakt(tekst) {
+  const t = bezKvacica(imeBezDatuma(tekst)); if (t.length < 3) return null;
+  const lista = kontaktiJedinice().concat(S.lica.filter(l => l.aktivan)), ime = l => bezKvacica(l.imePrezime);
+  return lista.find(l => ime(l) === t) || lista.find(l => t.includes(ime(l))) || lista.find(l => ime(l).includes(t)) || null;
+}
+let zadnjiPredao = null;
+function onPredao(e) {
+  const h = $('#h-predao'), v = $('#f-predao').value, k = kByName($('#f-klijent').value);
+  if (e && v === zadnjiPredao) return;   // isti tekst – ne crtaj ponovo (inače klik na „Dodaj” ne prođe)
+  zadnjiPredao = v;
+  h.innerHTML = ''; h.className = 'hint';
+  if (!v.trim() || !k) return;
+  const l = nadjiKontakt(v);
+  if (l) {
+    $('#f-kontakt').value = kontaktTekst(l);
+    h.textContent = `✓ Kontakt podaci popunjeni: ${kontaktTekst(l)}`; h.className = 'hint ok';
+    return;
+  }
+  const ime = imeBezDatuma(v);
+  if (ime.length < 3 || !/\p{L}{2,}/u.test(ime)) return;
+  h.innerHTML = `Osoba nije među kontakt osobama klijenta. <a href="#" id="predao-dodaj">+ Dodaj „${esc(ime)}” u kontakt osobe</a>`;
+  $('#predao-dodaj').onclick = e => { e.preventDefault(); formaNovogKontakta(ime); };
+}
+function formaNovogKontakta(ime) {
+  const h = $('#h-predao');
+  h.className = 'hint';
+  h.innerHTML = `<span class="novi-kontakt">
+      <input id="nk-ime" value="${esc(ime)}" placeholder="Ime i prezime">
+      <input id="nk-tel" placeholder="Telefon">
+      <input id="nk-mail" placeholder="E-mail (nije obavezno)">
+      <input id="nk-fun" placeholder="Funkcija (nije obavezno)">
+      <button id="nk-sac">Dodaj</button> <button class="ghost" id="nk-ne">Odustani</button></span><span id="nk-poruka"></span>`;
+  $('#nk-tel').focus();
+  $('#nk-ne').onclick = e => { e.preventDefault(); zadnjiPredao = null; onPredao(); };
+  $('#nk-sac').onclick = async e => {
+    e.preventDefault();
+    const k = kByName($('#f-klijent').value), j = jByName($('#f-lokacija').value);
+    const tijelo = { imePrezime: $('#nk-ime').value, telefon: $('#nk-tel').value, email: $('#nk-mail').value, funkcija: $('#nk-fun').value,
+                     sveJedinice: !j, aktivan: true, jedinice: j ? [j.id] : [] };
+    const r = await fetch(`/api/klijenti/${k.id}/ovlastena-lica`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tijelo) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $('#nk-poruka').innerHTML = ` <span class="greska">${esc(d.greska || 'Nije sačuvano.')}</span>`; return; }
+    S.lica = await fetch(`/api/klijenti/${k.id}/ovlastena-lica`).then(x => x.json());
+    popuniKontakte(); popuniLica();
+    if (!norm(imeBezDatuma($('#f-predao').value))) $('#f-predao').value = tijelo.imePrezime.trim();
+    const l = S.lica.find(x => x.id === d.id);
+    if (l) $('#f-kontakt').value = kontaktTekst(l);
+    $('#h-predao').textContent = `✓ Dodana kontakt osoba ${tijelo.imePrezime.trim()}${j ? ' (za ' + j.naziv + ')' : ''}; kontakt podaci popunjeni.`;
+    $('#h-predao').className = 'hint ok';
+    izmjene = true;
+  };
 }
 
 // ---------- Zatvaranje naloga (dugme) ----------

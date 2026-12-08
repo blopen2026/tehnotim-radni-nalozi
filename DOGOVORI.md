@@ -2,6 +2,14 @@
 
 Ovaj fajl se čita na početku svakog rada na projektu. Novi dogovori se dopisuju na vrh, s datumom.
 
+## 2026-12-08 – Kontakt osobe klijenta
+
+- Ista institucija/lokacija može imati više kontakt osoba: **Klijenti → klijent → Kontakt osobe** (ime, telefon, e-mail nije obavezan, funkcija; za sve ili izabrane jedinice; aktivno).
+  To je ista lista kao „ovlaštena lica” za potvrdu e-mailom (kad se ona uključi).
+- Na nalogu „Kontakt podaci” i „Uređaj predao” nude osobe izabrane jedinice (prvo te jedinice, pa za sve jedinice) i kontakt iz podataka jedinice.
+- Ime upisano u **„Uređaj predao”** (može i sa datumom, bez kvačica) prepozna se među kontakt osobama i **popuni „Kontakt podaci”** (ime, telefon, e-mail).
+  Ako osoba nije na listi, nudi se „+ Dodaj u kontakt osobe” – dodati smije i serviser; mijenja i briše samo kancelarija.
+
 ## 2026-11-27 – Zatvaranje naloga dugmetom (potvrda e-mailom isključena)
 
 - Sektor mreža nema WAF, pa `/potvrda/` neće biti objavljena prema van. **Za sada nema e-maila ovlaštenom licu**: nalog se zatvara dugmetom **„Zatvori nalog”** (u nalogu iz tiketa: „Zatvori nalog i tiket”).

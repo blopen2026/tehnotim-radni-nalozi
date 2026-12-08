@@ -133,6 +133,7 @@ public static class PotvrdaApi
                 new { liceId = u.LiceId });
             if (lice is null || lice.KlijentId != n.KlijentId) return Greska("Izaberite ovlašteno lice ovog klijenta.");
             if (!lice.Aktivan) return Greska("Izabrano lice je isključeno (Klijenti → ovlaštena lica).");
+            if (string.IsNullOrWhiteSpace(lice.Email)) return Greska("Izabrano lice nema upisan e-mail (Klijenti → kontakt osobe).");
 
             var kljuc = NoviKljuc();
             var sada = DateTime.Now;

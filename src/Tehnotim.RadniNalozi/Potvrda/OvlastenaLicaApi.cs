@@ -10,7 +10,8 @@ public class OvlastenoLice
     public int Id { get; set; }
     public int KlijentId { get; set; }
     public string ImePrezime { get; set; } = "";
-    public string Email { get; set; } = "";
+    public string? Email { get; set; }
+    public string? Telefon { get; set; }
     public string? Funkcija { get; set; }
     public bool SveJedinice { get; set; }
     public bool Aktivan { get; set; }
@@ -22,6 +23,7 @@ public class OvlastenoLiceUnos
 {
     public string? ImePrezime { get; set; }
     public string? Email { get; set; }
+    public string? Telefon { get; set; }
     public string? Funkcija { get; set; }
     public bool SveJedinice { get; set; } = true;
     public bool Aktivan { get; set; } = true;
@@ -29,8 +31,8 @@ public class OvlastenoLiceUnos
 }
 
 /// <summary>
-/// Ovlaštena lica klijenta: osobe kojima se nalog šalje na elektronsku potvrdu.
-/// Čitanje: svaki korisnik (treba formi naloga). Izmjene: kancelarija i administrator.
+/// Kontakt osobe klijenta (u kodu „ovlaštena lica”): biraju se na nalogu u „Kontakt podaci”; kad se uključi potvrda e-mailom,
+/// istim osobama se nalog šalje na potvrdu. Čitanje i dodavanje: svaki korisnik. Izmjene i brisanje: kancelarija i administrator.
 /// </summary>
 public static class OvlastenaLicaApi
 {
@@ -39,7 +41,7 @@ public static class OvlastenaLicaApi
     public static async Task<List<OvlastenoLice>> ZaKlijentaAsync(SqlConnection c, int klijentId)
     {
         var lica = (await c.QueryAsync<OvlastenoLice>(@"
-            SELECT l.Id, l.KlijentId, l.ImePrezime, l.Email, l.Funkcija, l.SveJedinice, l.Aktivan,
+            SELECT l.Id, l.KlijentId, l.ImePrezime, l.Email, l.Telefon, l.Funkcija, l.SveJedinice, l.Aktivan,
                    (SELECT COUNT(*) FROM dbo.Nalog n WHERE n.PotvrdaLiceId = l.Id) AS BrojNaloga
             FROM dbo.OvlastenoLice l WHERE l.KlijentId = @klijentId
             ORDER BY l.Aktivan DESC, l.ImePrezime", new { klijentId })).ToList();
@@ -65,7 +67,7 @@ public static class OvlastenaLicaApi
             var ime = (u.ImePrezime ?? "").Trim();
             var email = (u.Email ?? "").Trim();
             if (ime.Length == 0) return Greska("Upišite ime i prezime.");
-            if (!EmailRx.IsMatch(email)) return Greska("Upišite ispravnu e-mail adresu.");
+            if (email.Length > 0 && !EmailRx.IsMatch(email)) return Greska("E-mail adresa nije ispravna.");
             var jedinice = (u.Jedinice ?? []).Distinct().ToList();
             if (!u.SveJedinice && jedinice.Count == 0) return Greska("Izaberite bar jednu poslovnu jedinicu ili označite „sve jedinice”.");
 
@@ -88,16 +90,17 @@ public static class OvlastenaLicaApi
                 if (tudje > 0 || postoje != jedinice.Count) return Greska("Izabrana jedinica ne pripada ovom klijentu.");
             }
 
-            var p = new { id, klijentId, ime, email, funkcija = string.IsNullOrWhiteSpace(u.Funkcija) ? null : u.Funkcija.Trim(), sve = u.SveJedinice, u.Aktivan };
+            var p = new { id, klijentId, ime, email = email.Length > 0 ? email : null, telefon = string.IsNullOrWhiteSpace(u.Telefon) ? null : u.Telefon.Trim(),
+                          funkcija = string.IsNullOrWhiteSpace(u.Funkcija) ? null : u.Funkcija.Trim(), sve = u.SveJedinice, u.Aktivan };
             int liceId;
             if (id is null)
                 liceId = await c.ExecuteScalarAsync<int>(@"
-                    INSERT INTO dbo.OvlastenoLice (KlijentId, ImePrezime, Email, Funkcija, SveJedinice, Aktivan)
-                    OUTPUT INSERTED.Id VALUES (@klijentId, @ime, @email, @funkcija, @sve, @Aktivan)", p, tx);
+                    INSERT INTO dbo.OvlastenoLice (KlijentId, ImePrezime, Email, Telefon, Funkcija, SveJedinice, Aktivan)
+                    OUTPUT INSERTED.Id VALUES (@klijentId, @ime, @email, @telefon, @funkcija, @sve, @Aktivan)", p, tx);
             else
             {
                 liceId = id.Value;
-                await c.ExecuteAsync(@"UPDATE dbo.OvlastenoLice SET ImePrezime = @ime, Email = @email, Funkcija = @funkcija,
+                await c.ExecuteAsync(@"UPDATE dbo.OvlastenoLice SET ImePrezime = @ime, Email = @email, Telefon = @telefon, Funkcija = @funkcija,
                                        SveJedinice = @sve, Aktivan = @Aktivan WHERE Id = @id", p, tx);
             }
             await c.ExecuteAsync("DELETE FROM dbo.OvlastenoLiceJedinica WHERE OvlastenoLiceId = @liceId", new { liceId }, tx);
@@ -108,8 +111,9 @@ public static class OvlastenaLicaApi
             return Results.Ok(new { id = liceId });
         }
 
+        // Dodavanje smije i serviser (sa naloga, kad upozna novu osobu); izmjena i brisanje samo kancelarija
         app.MapPost("/api/klijenti/{klijentId:int}/ovlastena-lica", (int klijentId, OvlastenoLiceUnos u) => Sacuvaj(null, klijentId, u))
-            .RequireAuthorization(Politike.Kancelarija);
+            .RequireAuthorization(Politike.Korisnik);
         app.MapPut("/api/ovlastena-lica/{id:int}", (int id, OvlastenoLiceUnos u) => Sacuvaj(id, null, u))
             .RequireAuthorization(Politike.Kancelarija);
 
