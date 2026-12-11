@@ -46,6 +46,10 @@ catch (Exception ex)
     app.Logger.LogError(ex, "Baza nije pripremljena");
 }
 
+// Ikone aplikacije i manifest bez prijave – preglednik ih (za favorite i „Instaliraj aplikaciju”) često traži bez Windows prijave
+app.UseWhen(c => c.Request.Path.StartsWithSegments("/ikone") || c.Request.Path == "/favicon.ico" || c.Request.Path == "/manifest.webmanifest",
+    grana => grana.UseStaticFiles());
+
 app.UseAuthentication();
 app.UseAuthorization();
 

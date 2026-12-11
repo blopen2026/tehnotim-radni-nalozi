@@ -2,6 +2,11 @@
 
 Ovaj fajl se čita na početku svakog rada na projektu. Novi dogovori se dopisuju na vrh, s datumom.
 
+## 2026-12-11 – Ikona aplikacije
+
+- Ikona „RN” (varijanta A): tirkizni okvir kao „TIM” u logu, bijela slova RN. Fajlovi: `wwwroot/favicon.ico`, `wwwroot/ikone/*`, `wwwroot/manifest.webmanifest`
+  (favoriti, prečica na radnoj površini, „Instaliraj kao aplikaciju”, telefon). Ikone i manifest se serviraju bez prijave.
+
 ## 2026-12-08 – Kontakt osobe klijenta
 
 - Ista institucija/lokacija može imati više kontakt osoba: **Klijenti → klijent → Kontakt osobe** (ime, telefon, e-mail nije obavezan, funkcija; za sve ili izabrane jedinice; aktivno).
